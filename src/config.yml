@@ -1,0 +1,52 @@
+# .github/workflows/weather_daily.yml
+# =====================================
+# Runs weather_collector.py every day at 05:00 UTC (08:00 EAT)
+# Saves data as a GitHub Actions artifact and commits updated CSV to repo
+#
+# Setup:
+#   1. Put weather_collector.py in your repo root
+#   2. Copy this file to .github/workflows/weather_daily.yml
+#   3. Enable GitHub Actions on your repo
+
+name: Daily Weather Collection — Narok County
+
+on:
+  schedule:
+    - cron: "0 5 * * *"   # 05:00 UTC = 08:00 EAT daily
+  workflow_dispatch:        # allow manual trigger from GitHub UI
+
+jobs:
+  collect-weather:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests pandas
+
+      - name: Fetch weather data (last 2 days + 7-day forecast)
+        run: python weather_collector.py --days 2 --forecast --output weather_data
+
+      - name: Upload as GitHub artifact (30-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: narok-weather-${{ github.run_number }}
+          path: weather_data/
+          retention-days: 30
+
+      - name: Commit updated CSV to repo
+        run: |
+          git config user.name "Weather Bot"
+          git config user.email "bot@kojonga-farm.ai"
+          git add weather_data/
+          git diff --cached --quiet || git commit -m "chore: daily weather update $(date -u +%Y-%m-%d)"
+          git push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
